@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Coach Vito</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#0a1620"><meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Coach Vito"><meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Lora:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+html,body{height:100%}body{margin:0;background:#0a1620;color:#d3dde3;color-scheme:dark}
+#board{display:contents}
+.vt{font:18px/1.5 Lora,Georgia,serif;min-height:100%;box-sizing:border-box;display:grid;place-items:center;padding:24px 16px calc(24px + env(safe-area-inset-bottom))}
+.vt *,.vb *{box-sizing:border-box}.vc{width:100%;max-width:460px;background:#0f2030;border:3px solid #ff914d;border-radius:18px;padding:26px 24px;text-align:center}
+.vc img{width:112px;height:112px;border-radius:24px;display:block;margin:0 auto 14px}.vc h1{font:400 34px/1.12 Anton,Impact,sans-serif;text-transform:uppercase;color:#fff;margin:0 0 8px}.vc h1 em{font-style:normal;color:#ffd23f}.vc p{margin:8px 0}
+.vc label{display:block;text-align:left;font-weight:600;color:#fff;margin-top:14px}.vc input{width:100%;font:20px Lora,Georgia,serif;color:#fff;background:#081119;border:2px solid #2d4d68;border-radius:10px;padding:12px;margin-top:6px}.vc input.cd{font:700 34px/1.2 Arial,sans-serif;letter-spacing:.3em;text-align:center;padding-left:.3em}
+.go{display:block;width:100%;font:400 26px/1.2 Anton,Impact,sans-serif;text-transform:uppercase;color:#0a1620;background:#ff914d;border:4px dotted #ffd23f;border-radius:14px;padding:12px;margin-top:16px;cursor:pointer}.go:disabled{opacity:.5}
+.ln{font:600 16px Lora,Georgia,serif;background:none;border:0;color:#38b6ff;text-decoration:underline;min-height:44px;padding:6px 10px;cursor:pointer}
+.ms{color:#ffd23f;font-weight:700;min-height:1.5em}.fp{font-size:12px;color:#9db3c1;margin-top:18px!important}
+.vt ol,.vb ol{text-align:left;padding-left:26px;margin:12px 0}.vt li,.vb li{margin:8px 0}
+:is(.vt,.vb) :is(input,button):focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
+.vb{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:99;margin:0 auto;max-width:560px;display:flex;gap:10px;align-items:center;justify-content:space-between;background:#16293a;border:2px solid #ffd23f;border-radius:12px;padding:8px 14px;font:600 16px/1.35 Lora,Georgia,serif;color:#fff;box-shadow:0 8px 30px #000a}.vb[hidden]{display:none}
+.vb button{flex:none;font:600 16px Lora,Georgia,serif;min-height:44px;border-radius:9px;border:0;padding:4px 14px;cursor:pointer;background:#ffd23f;color:#0a1620}.vb .x{background:none;color:#fff}
+dialog.vd{border:0;padding:0;background:none;max-width:480px;width:calc(100% - 24px)}dialog.vd::backdrop{background:#000b}
+</style></head><body>
+<div id="board"></div><main id="vt" class="vt"></main>
+<div class="vb" id="off" role="status" hidden></div>
+<div class="vb" id="get" hidden><span>Put me on this device, like any other app.</span><span><button type="button" id="gy">Show me</button><button type="button" class="x" id="gn" aria-label="No thanks">✕</button></span></div>
+<dialog class="vd vt" id="how"></dialog>
+<script src="app.js"></script></body></html>
