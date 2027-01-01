@@ -3,7 +3,7 @@ const API=window.VITO_API||'https://script.google.com/macros/s/AKfycbx0IdX0-6CO0
 const $=i=>document.getElementById(i),ls={get(k){try{return localStorage.getItem('vito.'+k)}catch(e){return null}},set(k,v){try{localStorage.setItem('vito.'+k,v);return true}catch(e){return false}},del(k){try{localStorage.removeItem('vito.'+k)}catch(e){}}};
 const J=JSON.stringify,js=s=>{try{return JSON.parse(s)}catch(e){return null}};
 const ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1),inApp=matchMedia('(display-mode:standalone)').matches||navigator.standalone===true;
-let prompt=null,tok=ls.get('t'),L=js(ls.get('load')),up=false,writes=0,seq=0,timer=0,wait=0,ask=null,subs={},dead=false;
+let prompt=null,up0=false,tok=ls.get('t'),L=js(ls.get('load')),up=false,writes=0,seq=0,timer=0,wait=0,ask=null,subs={},dead=false;
 const call=async(a,o={},ms=45000)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(API,{method:'POST',body:JSON.stringify({a,t:tok,...o}),credentials:'omit',signal:c.signal});const j=js(await r.text());if(!r.ok||!j)throw Error('no answer');return j}finally{clearTimeout(t)}};
 
 /* ---- signing in ---- */
@@ -43,12 +43,16 @@ const code=({em,id,n:N})=>{card(`${PIC}<h1>Check your <em>email</em></h1><p>If <
  const go=async()=>{const c=num(),b=f.querySelector('.go');if(busy)return;if(c.length!=N)return say(N==6?'It’s six numbers.':'It’s eight numbers.');busy=1;b.disabled=true;say('Checking…');
   try{const r=await call('enter',{email:em,code:c,id});if(r.t){ls.del('ask');wake=null;tok=r.t;if(!ls.set('t',tok))setTimeout(()=>bar('This browser won’t let me remember you. Turn off private browsing.'),6000);return start()}if(r.error=='wrong'){if(ios&&(away||document.activeElement!==f.code))fresh('',false);else{f.code.value='';typed();if(!ios)f.code.focus()}say('That’s not it, or it’s too old. I cleared the box. Use the newest email, or ask for a new code.')}else say('I was busy for a second. Try again.')}catch(x){say('No answer. Check your internet and try again.')}busy=0;b.disabled=false};
  f.onsubmit=e=>{e.preventDefault();go()};f.querySelector('.clr').onclick=()=>{f.code.value='';typed();f.code.focus();say('')};fresh('',!ios)};
-const wipe=()=>{for(const k of['t','load','board','boardid','pics','picid','email','seen','ask'])ls.del(k);tok=null;L=null};
+const wipe=()=>{for(const k of['t','load','board','boardid','pics','picid','email','seen','ask','out','at'])ls.del(k);tok=null;L=null};
 const kicked=()=>{if(dead)return;dead=true;if(ls.get('t')==tok||!ls.get('t'))wipe();location.reload()};
 
 /* ---- the board ---- */
-const bar=t=>{$('off').hidden=!t;$('off').textContent=t||''};
-const docs=c=>(L.docs[c]||[]).map(v=>({id:c=='goals'?v.who.toLowerCase():v.id,exists:true,data:()=>structuredClone(v)}));
+const bar=t=>{$('off').hidden=!t;$('off').textContent=t||'';if(up0)offer()};
+/* Everything he changes is written down on this device first and crossed off only when it is safely saved. */
+let held=js(ls.get('out'))||{};const keepOut=()=>ls.set('out',J(held)),had=(c,id)=>(L.docs[c]||[]).find(x=>(c=='goals'?x.who.toLowerCase():x.id)==id)||(c=='goals'?L.data.goals.find(x=>x.who.toLowerCase()==id):null)||null;
+const hold=(path,doc)=>{const[c,id]=path.split('/'),h=held[path];held[path]={doc:structuredClone(doc),base:h?h.base:structuredClone(had(c,id)),v:h?h.v:L.vers?.[path]||''};keepOut()};
+const view=c=>{const m=new Map((L.docs[c]||[]).map(v=>[c=='goals'?v.who.toLowerCase():v.id,v]));for(const path in held){const[k,id]=path.split('/'),h=held[path];if(k!=c)continue;if(!h.doc)m.delete(id);else m.set(id,c=='goals'?both(h.base||{},h.doc,had(c,id)||{}):h.doc)}return[...m.values()]};
+const docs=c=>view(c).map(v=>({id:c=='goals'?v.who.toLowerCase():v.id,exists:true,data:()=>structuredClone(v)}));
 const fire=c=>subs[c]?.({metadata:{fromCache:!up},docs:docs(c)});
 const store=()=>ls.set('load',JSON.stringify(L));
 const local=(p,v)=>{const[c,id]=p.split('/'),a=L.docs[c]=(L.docs[c]||[]).filter(x=>(c=='goals'?x.who.toLowerCase():x.id)!=id);if(v)a.push(structuredClone(v));L.rev='';store();setTimeout(()=>fire(c),0)};
@@ -58,20 +62,26 @@ const both=(b,m,t)=>{const o={who:m.who};for(const k of['business','personal']){
   const mine=kept(M,T)!=kept(B,T)&&kept(M,B)!=kept(B,M),lead=mine?M:T,rest=mine?T:M,ids=[...lead.keys()],src=[...rest.keys()];
   src.forEach((id,i)=>{if(ids.includes(id))return;const p=src.slice(0,i).reverse().find(q=>ids.includes(q));ids.splice(p===undefined?0:ids.indexOf(p)+1,0,id)});
   o[k]=ids.map(one).filter(Boolean)}return o};
-const write=async(a,path,doc)=>{writes++;try{const[c,id]=path.split('/');let r,base=c=='goals'&&structuredClone((L.docs.goals||[]).find(x=>x.who.toLowerCase()==id)||L.data.goals.find(x=>x.who.toLowerCase()==id)||{}),v=L.vers?.[path]||'';
-  for(let n=0;n<5;n++){r=await call(a,{path,doc,v});if(r.error!='stale')break;doc=both(base,doc,r.doc);base=r.doc;v=r.v}
-  if(r.error=='signin'){kicked();throw 0}if(r.error=='long')bar('That list is too long to save. Shorten some of the details.');if(!r.ok)throw Error(r.error);seq++;bar('');(L.vers??={})[path]=r.v||'';local(path,doc)}finally{writes--}};
-window.VITO={get me(){return L.who},data:async()=>{const d=structuredClone(L.data);d.photos={};for(const p of d.people)if(pics[p])d.photos[p]=pics[p];
- for(const x of d.interest)if(x.lists){const g=L.docs.goals.find(y=>y.who==x.lists)||d.goals.find(y=>y.who==x.lists);if(g)x.details=['business','personal'].map(k=>`${k[0].toUpperCase()+k.slice(1)} goals, biggest first:\n${g[k].filter(y=>y.t.trim()&&!y.done).map((y,i)=>`${i+1}. ${y.t}`).join('\n')}`).join('\n\n')}return d},
+const write=async(a,path,doc)=>{if(!held[path])hold(path,doc);const sent=J(doc??null);writes++;try{let h=held[path],v=h.v,base=h.base||{},out=doc,r;
+  for(let n=0;n<5;n++){r=await call(a,{path,doc:out,v});if(r.error!='stale')break;out=both(base,out,r.doc);base=r.doc;v=r.v}
+  if(r.error=='signin'){kicked();throw 0}
+  if(r.error=='what'||r.error=='notyours'){delete held[path];keepOut()}
+  if(r.error=='long')bar('That list is too long to save. Shorten some of the details.');
+  if(!r.ok)throw Error(r.error);seq++;if(up)bar('');(L.vers??={})[path]=r.v||'';
+  h=held[path];if(h)if(J(h.doc??null)==sent)delete held[path];else{h.base=structuredClone(out);h.v=r.v||''}keepOut();local(path,out)}finally{writes--}};
+/* Left over from last time: closed too fast, or no internet. */
+const resend=async()=>{if(writes)return;for(const path of Object.keys(held)){const h=held[path];if(!h)continue;try{await write(h.doc?'set':'del',path,structuredClone(h.doc))}catch(e){return}}};
+window.VITO={hold,get me(){return L.who},data:async()=>{const d=structuredClone(L.data);d.photos={};for(const p of d.people)if(pics[p])d.photos[p]=pics[p];
+ d.goals=d.goals.map(g=>view('goals').find(x=>x.who==g.who&&held['goals/'+g.who.toLowerCase()])?{...g,...view('goals').find(x=>x.who==g.who)}:g);for(const x of d.interest)if(x.lists){const g=L.docs.goals.find(y=>y.who==x.lists)||d.goals.find(y=>y.who==x.lists);if(g)x.details=['business','personal'].map(k=>`${k[0].toUpperCase()+k.slice(1)} goals, biggest first:\n${g[k].filter(y=>y.t.trim()&&!y.done).map((y,i)=>`${i+1}. ${y.t}`).join('\n')}`).join('\n\n')}return d},
  use:async n=>n=='user'?{isOwner:async()=>L.owner,canEdit:async()=>true}:n=='db'?{doc:p=>({set:v=>write('set',p,v),delete:()=>write('del',p,null)}),collection:c=>({onSnapshot:f=>{subs[c]=f;setTimeout(()=>fire(c),0);return()=>{}}})}:null,
- every:f=>setInterval(f,1000),out:async()=>{if(!confirm('Sign out on this device?'))return;let bye=tok;try{const r=await call('out',{},8000);if(r.ok||r.error=='signin')bye=''}catch(e){}wipe();if(bye)ls.set('bye',bye);location.reload()}};
+ every:f=>setInterval(f,1000),out:async()=>{if(!confirm(Object.keys(held).length?'Something you changed isn’t saved yet. Sign out anyway and lose it?':'Sign out on this device?'))return;let bye=tok;try{const r=await call('out',{},8000);if(r.ok||r.error=='signin')bye=''}catch(e){}wipe();if(bye)ls.set('bye',bye);location.reload()}};
 let pics=js(ls.get('pics'))||{};
 const mount=async()=>{let h=ls.get('boardid')==L.board&&ls.get('board');const need=[];if(!h)need.push(call('board',{id:L.board}).then(r=>{if(!r.html)throw Error('board');h=r.html;ls.set('board',h);ls.set('boardid',L.board)}));
  if(ls.get('picid')!=L.pics){const get=call('pics').then(r=>{if(!r.pics)throw Error('pics');pics=r.pics;if(ls.set('pics',JSON.stringify(pics)))ls.set('picid',L.pics);if(up0&&late)later()}).catch(()=>{});let late=!1;if(!h||!pics.John)need.push(Promise.race([get,new Promise(r=>setTimeout(()=>{late=!0;r()},h?1500:9000))]))}
- await Promise.all(need);$('vt').hidden=true;$('vt').style.display='none';const t=document.createElement('template');t.innerHTML=h.replaceAll('{{VITO}}',pics.Vito||'icon-512.png');const code=[...t.content.querySelectorAll('script')].map(s=>{s.remove();return s.textContent});$('board').replaceChildren(t.content);for(const c of code){const s=document.createElement('script');s.textContent=c;document.body.append(s)}up0=true;offer();try{const a=js(sessionStorage.getItem('vito.at'));sessionStorage.removeItem('vito.at');if(a)setTimeout(()=>{if(a[0])document.querySelector(`.mug[data-p="${a[0]}"]`)?.click();scrollTo(0,a[1])},60)}catch(e){}};
-let up0=false;
-const typing=()=>writes||document.activeElement?.matches?.('textarea,input')||document.querySelector('dialog[open]')||/Not saved yet/.test($('gs')?.textContent||'');
-const later=()=>{clearTimeout(wait);wait=setTimeout(()=>{if(typing())return later();try{sessionStorage.setItem('vito.at',JSON.stringify([document.querySelector('.mug[aria-expanded=true]')?.dataset.p||'',scrollY]))}catch(e){}location.reload()},typing()?3000:50)};
+ await Promise.all(need);$('vt').hidden=true;$('vt').style.display='none';const t=document.createElement('template');t.innerHTML=h.replaceAll('{{VITO}}',pics.Vito||'icon-512.png');const code=[...t.content.querySelectorAll('script')].map(s=>{s.remove();return s.textContent});$('board').replaceChildren(t.content);for(const c of code){const s=document.createElement('script');s.textContent=c;document.body.append(s)}up0=true;offer();try{const a=js(sessionStorage.getItem('vito.at'));sessionStorage.removeItem('vito.at');if(a)setTimeout(()=>{if(a[0])document.querySelector(`.mug[data-p="${a[0]}"]`)?.click();for(const k of a[3]||[])document.querySelector(`#gl [data-k="${k}"] .plus[aria-expanded=false]`)?.click();if(a[2])$('gate').click();for(const id of a[4]||[])document.querySelector(`#agn .bu[aria-controls="${id}"]`)?.click();setTimeout(()=>scrollTo({top:a[1],behavior:'instant'}),30)},60);setTimeout(resend,1500)}catch(e){}};
+const typing=()=>writes||Object.keys(held).length||document.activeElement?.matches?.('textarea,input')||document.querySelector('dialog[open]')||(!document.hidden&&Date.now()-touched<20000);
+const spot=()=>{const q=(a,f)=>[...document.querySelectorAll(a)].map(f);return[document.querySelector('.mug[aria-expanded=true]')?.dataset.p||'',scrollY,$('gate')?.getAttribute('aria-expanded')=='true',q('#gl .plus[aria-expanded=true]',x=>x.closest('.gc').dataset.k),q('#agn .bu[aria-expanded=true]',x=>x.getAttribute('aria-controls'))]};
+const later=()=>{clearTimeout(wait);wait=setTimeout(()=>{if(typing())return later();try{sessionStorage.setItem('vito.at',J(spot()))}catch(e){}location.reload()},typing()?3000:50)};
 const pull=async()=>{if(ask)return ask;const s=seq;return ask=(async()=>{try{const r=await call('load',{rev:L?.rev||''});if(r.error=='signin')return kicked();if(r.error)throw Error(r.error);
   const was=up;up=true;bar('');ls.set('seen',Date.now());if(writes||s!=seq){up=was||true;return}
   if(r.same){if(!was&&up0){fire('goals');fire('status')}return}
@@ -79,7 +89,8 @@ const pull=async()=>{if(ask)return ask;const s=seq;return ask=(async()=>{try{con
   if(JSON.stringify(old.data)!=JSON.stringify(r.data)||old.board!=r.board||old.pics!=r.pics)return later();
   for(const c of['goals','status'])if(!was||JSON.stringify(old.docs[c])!=JSON.stringify(r.docs[c]))fire(c)}
  catch(e){up0&&bar(navigator.onLine===false?'No internet. This is the last board I had.':'I can’t reach the board right now. I’ll keep trying.');throw e}finally{ask=null}})()};
-const beat=()=>{clearTimeout(timer);timer=setTimeout(async()=>{if(!document.hidden&&tok)await pull().catch(()=>{});beat()},up?45000:12000)};
+let touched=0;for(const t of['pointerdown','keydown','wheel','touchmove'])addEventListener(t,()=>{touched=Date.now()},{passive:true,capture:true});
+const beat=()=>{clearTimeout(timer);timer=setTimeout(async()=>{if(!document.hidden&&tok){await pull().catch(()=>{});if(up&&Object.keys(held).length&&Date.now()-touched>6000)await resend()}beat()},up?45000:12000)};
 const bye=async()=>{const t=ls.get('bye');if(t)try{const r=await call('out',{t});if(r.ok||r.error=='signin')ls.del('bye')}catch(e){}};
 const start=async()=>{bye();if(tok&&Date.now()-(+ls.get('seen')||Date.now())>12096e5)for(const k of['load','board','boardid','pics','picid'])ls.del(k),k=='load'&&(L=null);if(!tok){const q=js(ls.get('ask'));if(q&&q.till>Date.now())return code(q);ls.del('ask');return first()}const had=L&&L.data&&ls.get('boardid')==L.board&&ls.get('board');
  if(had){await mount();pull().catch(()=>{});return beat()}
@@ -89,10 +100,10 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&tok&&up0)
 
 /* ---- putting it on the device ---- */
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt=e;offer();getCard.show?.()});addEventListener('appinstalled',()=>{$('get').hidden=true;ls.set('noget','1')});
-const offer=()=>{$('foot').hidden=!up0;$('get').hidden=inApp||!up0||!!ls.get('noget')};
+const offer=()=>{$('foot').hidden=!up0;$('get').hidden=!$('off').hidden||inApp||!up0||!!ls.get('noget')};
 $('gn').onclick=()=>{ls.set('noget','1');offer()};
-const how=()=>{const w=$('how');w.innerHTML=`<div class="vc"><h1>Get the <em>app</em></h1>${inApp?'':`<h2>On this one</h2><button type="button" class="go" id="g1"${prompt?'':' hidden'}>Put it on this device</button>${prompt?'':list()}`}<h2>On another one</h2><p>On the other phone, iPad or computer, open any letter from me and hit <b>Get the app</b>. Can’t find one?</p><button type="button" class="ln" id="g2">Email me the app</button><h2>Lost one?</h2><button type="button" class="ln" id="g4">Sign me out everywhere</button><button type="button" class="go" id="g3">Got it</button></div>`;
- if($('g1'))$('g1').onclick=inst;$('g2').onclick=()=>share($('g2'));$('g3').onclick=()=>w.close();$('g4').onclick=async()=>{if(!confirm('Sign out on every device, this one too?'))return;try{const r=await call('outall');if(r.ok||r.error=='signin')return kicked()}catch(e){}$('g4').textContent='No answer. Try again.'};if(!w.open)w.showModal()};
+const how=()=>{const w=$('how');w.innerHTML=`<div class="vc"><h1>Get the <em>app</em></h1>${inApp?'':`<h2>On this one</h2><button type="button" class="go" id="g1"${prompt?'':' hidden'}>Put it on this device</button>${prompt?'':list()}`}<h2>On another one</h2><p>On the other phone, iPad or computer, open any letter from me and hit <b>Get the app</b>. Can’t find one?</p><button type="button" class="ln" id="g2">Email me the app</button><h2>Signing out</h2><button type="button" class="ln" id="g5">Sign me out here</button><button type="button" class="ln" id="g4">Sign me out everywhere</button><button type="button" class="go" id="g3">Got it</button></div>`;
+ if($('g1'))$('g1').onclick=inst;$('g2').onclick=()=>share($('g2'));$('g3').onclick=()=>w.close();$('g5').onclick=()=>window.VITO.out();$('g4').onclick=async()=>{if(!confirm('Sign out on every device, this one too?'))return;try{const r=await call('outall');if(r.ok||r.error=='signin')return kicked()}catch(e){}$('g4').textContent='No answer. Try again.'};if(!w.open)w.showModal()};
 const inst=async()=>{const p=prompt;if(!p)return how();prompt=null;p.prompt();const c=await p.userChoice.catch(()=>null);if(c?.outcome=='accepted'){$('get').hidden=true;if($('how').open)$('how').close()}};
 $('gy').onclick=()=>prompt?inst():how();$('gf').onclick=how;
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
