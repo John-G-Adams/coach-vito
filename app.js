@@ -1,12 +1,13 @@
 'use strict';(()=>{
 const API=window.VITO_API||'https://script.google.com/macros/s/AKfycbx0IdX0-6CO0NghZP952MlTawIN4--IKQSBx9A28foG8c-GQ8TJg6xJV9TQM374KhQ/exec';
 const $=i=>document.getElementById(i),ls={get(k){try{return localStorage.getItem('vito.'+k)}catch(e){return null}},set(k,v){try{localStorage.setItem('vito.'+k,v);return true}catch(e){return false}},del(k){try{localStorage.removeItem('vito.'+k)}catch(e){}}};
-const js=s=>{try{return JSON.parse(s)}catch(e){return null}};
+const J=JSON.stringify,js=s=>{try{return JSON.parse(s)}catch(e){return null}};
 const ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1),inApp=matchMedia('(display-mode:standalone)').matches||navigator.standalone===true;
 let prompt=null,tok=ls.get('t'),L=js(ls.get('load')),up=false,writes=0,seq=0,timer=0,wait=0,ask=null,subs={},dead=false;
 const call=async(a,o={},ms=45000)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(API,{method:'POST',body:JSON.stringify({a,t:tok,...o}),credentials:'omit',signal:c.signal});const j=js(await r.text());if(!r.ok||!j)throw Error('no answer');return j}finally{clearTimeout(t)}};
 
 /* ---- signing in ---- */
+let wake=null;document.addEventListener('visibilitychange',()=>wake?.(!document.hidden));addEventListener('pageshow',e=>{if(e.persisted)wake?.(true)});
 const FP='<p class="fp">© 2026 John G. Adams. All rights reserved. Private and confidential.</p>',PIC='<img src="icon-192.png" alt="Coach Vito">';
 const card=h=>{$('vt').hidden=false;$('vt').style.display='';$('vt').innerHTML=`<div class="vc">${h}${FP}</div>`};
 const say=t=>{const m=document.querySelector('#vt .ms');if(m)m.textContent=t};
@@ -27,16 +28,20 @@ const getCard=()=>{const go=()=>{history.replaceState(null,'',location.pathname)
 const first=()=>{if(ios&&!inApp&&!ls.get('skip')){card(`${PIC}<h1>Put me on your <em>home screen</em></h1><p>Do this first. It takes ten seconds.</p>${list()}<button type="button" class="ln">Skip it. Use me right here</button>`);document.querySelector('#vt .ln').onclick=()=>{ls.set('skip','1');first()};return}
  card(`${PIC}<h1>Who’s <em>knocking?</em></h1><p>This table seats three. Type your email and I’ll send you a code. You do this one time on each device.</p><form><label>Your email<input type="email" name="email" autocomplete="email" autocapitalize="off" spellcheck="false" required></label><button class="go">Send my code</button><p class="ms" role="status"></p></form>`);
  const f=document.querySelector('#vt form');f.email.value=ls.get('email')||'';f.onsubmit=async e=>{e.preventDefault();const em=f.email.value.trim(),b=f.querySelector('.go');if(!em)return;b.disabled=true;say('Sending…');
-  try{const r=await call('code',{email:em});if(r.ok){ls.set('email',em);return code(em,r.id)}say('I was busy for a second. Try again.')}catch(x){say('No answer. Check your internet and try again.')}b.disabled=false}};
-const code=(em,id)=>{card(`${PIC}<h1>Check your <em>email</em></h1><p>If <b></b> is on my list, a code from Vito is on its way. Give it a minute, and look in your junk mail too. Nothing after that? Wait an hour and try again.</p><form><label>The eight numbers<input class="cd" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label><button type="button" class="ln clr" hidden>Clear the numbers</button><button class="go">Let me in</button><p class="ms" role="status"></p></form><button type="button" class="ln">Use a different email, or send a new code</button>`);
- document.querySelector('#vt b').textContent=em;document.querySelector('#vt .ln').onclick=first;const f=document.querySelector('#vt form');let busy=0;
+  try{const r=await call('code',{email:em});if(r.ok){ls.set('email',em);const q={em,id:r.id,n:r.n||8,till:Date.now()+15*6e4};ls.set('ask',J(q));return code(q)}say('I was busy for a second. Try again.')}catch(x){say('No answer. Check your internet and try again.')}b.disabled=false}};
+const code=({em,id,n:N})=>{card(`${PIC}<h1>Check your <em>email</em></h1><p>If <b></b> is on my list, a code from Vito is on its way. Give it a minute, and look in your junk mail too. Nothing after that? Wait an hour and try again.</p><form><label>The ${N==6?'six':'eight'} numbers<input class="cd" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label><button type="button" class="ln clr" hidden>Clear the numbers</button><button class="go">Let me in</button><p class="ms" role="status"></p></form><button type="button" class="ln">Use a different email, or send a new code</button>`);
+ document.querySelector('#vt b').textContent=em;document.querySelector('#vt .ln:not(.clr)').onclick=()=>{ls.del('ask');wake=null;first()};const f=document.querySelector('#vt form');let busy=0;
  /* A wrong code gets a brand-new empty box, so nobody is ever stuck with bad numbers in it. */
- const typed=()=>{f.querySelector('.clr').hidden=!f.code.value;if(f.code.value.replace(/\D/g,'').length==8)go()};
- const fresh=()=>{const o=f.code,n=o.cloneNode(false);n.value='';n.removeAttribute('value');n.oninput=typed;n.onfocus=()=>n.select();o.replaceWith(n);f.querySelector('.clr').hidden=true;n.focus()};
- const go=async()=>{const c=f.code.value.replace(/\D/g,''),b=f.querySelector('.go');if(busy)return;if(c.length!=8)return say('It’s eight numbers.');busy=1;b.disabled=true;say('Checking…');
-  try{const r=await call('enter',{email:em,code:c,id});if(r.t){tok=r.t;if(!ls.set('t',tok))say('This browser won’t let me remember you. Turn off private browsing.');return start()}if(r.error=='wrong'){fresh();say('That’s not it, or it’s too old. I cleared the box. Type it again, or ask for a new one.')}else say('I was busy for a second. Try again.')}catch(x){say('No answer. Check your internet and try again.')}busy=0;b.disabled=false};
- f.onsubmit=e=>{e.preventDefault();go()};f.querySelector('.clr').onclick=()=>{fresh();say('')};fresh()};
-const wipe=()=>{for(const k of['t','load','board','boardid','pics','picid','email','seen'])ls.del(k);tok=null;L=null};
+ const typed=()=>{f.querySelector('.clr').hidden=!f.code.value;if(f.code.value.replace(/\D/g,'').length==N)go()};
+ const fresh=(keep='',now=true)=>{const o=f.code,n=o.cloneNode(false);o.blur();n.removeAttribute('value');n.value=keep;n.oninput=typed;
+  /* iPads: after he leaves for his email and comes back, the old box still thinks it has the keyboard and goes dead. Let go of it, so his tap opens the keyboard again. */
+  n.addEventListener('pointerdown',()=>{if(document.activeElement===n&&away){away=false;n.blur()}});
+  o.replaceWith(n);f.querySelector('.clr').hidden=!keep;if(now)n.focus()};
+ let away=false;wake=on=>{if(!f.isConnected||busy)return;if(!on){away=true;f.code.blur();return}fresh(f.code.value,!ios)};
+ const go=async()=>{const c=f.code.value.replace(/\D/g,''),b=f.querySelector('.go');if(busy)return;if(c.length!=N)return say(N==6?'It’s six numbers.':'It’s eight numbers.');busy=1;b.disabled=true;say('Checking…');
+  try{const r=await call('enter',{email:em,code:c,id});if(r.t){ls.del('ask');wake=null;tok=r.t;if(!ls.set('t',tok))say('This browser won’t let me remember you. Turn off private browsing.');return start()}if(r.error=='wrong'){f.code.value='';typed();if(!ios)f.code.focus();say('That’s not it, or it’s too old. I cleared the box. Type it again, or ask for a new one.')}else say('I was busy for a second. Try again.')}catch(x){say('No answer. Check your internet and try again.')}busy=0;b.disabled=false};
+ f.onsubmit=e=>{e.preventDefault();go()};f.querySelector('.clr').onclick=()=>{f.code.value='';typed();f.code.focus();say('')};fresh('',!ios)};
+const wipe=()=>{for(const k of['t','load','board','boardid','pics','picid','email','seen','ask'])ls.del(k);tok=null;L=null};
 const kicked=()=>{if(dead)return;dead=true;wipe();location.reload()};
 
 /* ---- the board ---- */
@@ -46,7 +51,7 @@ const fire=c=>subs[c]?.({metadata:{fromCache:!up},docs:docs(c)});
 const store=()=>ls.set('load',JSON.stringify(L));
 const local=(p,v)=>{const[c,id]=p.split('/'),a=L.docs[c]=(L.docs[c]||[]).filter(x=>(c=='goals'?x.who.toLowerCase():x.id)!=id);if(v)a.push(structuredClone(v));L.rev='';store();setTimeout(()=>fire(c),0)};
 /* Two devices changed the same list: keep what each one changed. b = what we both started from, m = mine, t = theirs. */
-const J=JSON.stringify,both=(b,m,t)=>{const o={who:m.who};for(const k of['business','personal']){const x=a=>new Map((a?.[k]||[]).map(g=>[g.id,g])),B=x(b),M=x(m),T=x(t),kept=(a,c)=>J([...a.keys()].filter(i=>B.has(i)&&c.has(i)));
+const both=(b,m,t)=>{const o={who:m.who};for(const k of['business','personal']){const x=a=>new Map((a?.[k]||[]).map(g=>[g.id,g])),B=x(b),M=x(m),T=x(t),kept=(a,c)=>J([...a.keys()].filter(i=>B.has(i)&&c.has(i)));
   const one=id=>{const g=M.get(id),h=T.get(id),z=B.get(id);if(g&&h){const r={...h};for(const f of['t','more'])if((g[f]||'')!=(z?.[f]||''))r[f]=g[f];if((g.done||'')!=(z?.done||''))for(const f of['done','after','at'])if(g[f])r[f]=g[f];else delete r[f];return r}if(g)return!z||J([g.t,g.more||'',g.done||''])!=J([z.t,z.more||'',z.done||''])?g:null;return z?null:h};
   const mine=kept(M,T)!=kept(B,T)&&kept(M,B)!=kept(B,M),lead=mine?M:T,rest=mine?T:M,ids=[...lead.keys()],src=[...rest.keys()];
   src.forEach((id,i)=>{if(ids.includes(id))return;const p=src.slice(0,i).reverse().find(q=>ids.includes(q));ids.splice(p===undefined?0:ids.indexOf(p)+1,0,id)});
@@ -74,7 +79,7 @@ const pull=async()=>{if(ask)return ask;const s=seq;return ask=(async()=>{try{con
  catch(e){up0&&bar(navigator.onLine===false?'No internet. This is the last board I had.':'I can’t reach the board right now. I’ll keep trying.');throw e}finally{ask=null}})()};
 const beat=()=>{clearTimeout(timer);timer=setTimeout(async()=>{if(!document.hidden&&tok)await pull().catch(()=>{});beat()},up?45000:12000)};
 const bye=async()=>{const t=ls.get('bye');if(t)try{const r=await call('out',{t});if(r.ok||r.error=='signin')ls.del('bye')}catch(e){}};
-const start=async()=>{bye();if(tok&&Date.now()-(+ls.get('seen')||Date.now())>12096e5)for(const k of['load','board','boardid','pics','picid'])ls.del(k),k=='load'&&(L=null);if(!tok)return first();const had=L&&L.data&&ls.get('boardid')==L.board&&ls.get('board');
+const start=async()=>{bye();if(tok&&Date.now()-(+ls.get('seen')||Date.now())>12096e5)for(const k of['load','board','boardid','pics','picid'])ls.del(k),k=='load'&&(L=null);if(!tok){const q=js(ls.get('ask'));if(q&&q.till>Date.now())return code(q);ls.del('ask');return first()}const had=L&&L.data&&ls.get('boardid')==L.board&&ls.get('board');
  if(had){await mount();pull().catch(()=>{});return beat()}
  card(`${PIC}<h1>Setting the <em>table…</em></h1><p class="ms" role="status"></p>`);
  for(let n=0;!dead;n++){try{await pull();if(!L?.data)throw 0;await mount();return beat()}catch(e){if(dead)return;say('No answer yet. Check your internet. I’m trying again.');await new Promise(r=>setTimeout(r,Math.min(3000*(n+1),15000)))}}};
