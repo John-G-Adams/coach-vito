@@ -68,10 +68,10 @@ const write=async(a,path,doc)=>{if(!held[path])hold(path,doc);const sent=J(doc??
   if(r.error=='what'||r.error=='notyours'){delete held[path];keepOut()}
   if(r.error=='long')bar('That list is too long to save. Shorten some of the details.');
   if(!r.ok)throw Error(r.error);seq++;if(up)bar('');(L.vers??={})[path]=r.v||'';
-  h=held[path];if(h)if(J(h.doc??null)==sent)delete held[path];else{h.base=structuredClone(out);h.v=r.v||''}keepOut();local(path,out)}finally{writes--}};
+  h=held[path];if(h)if(J(h.doc??null)==sent)delete held[path];else{h.base=structuredClone(doc);h.v=J(out??null)==sent?r.v||'':''}keepOut();local(path,out)}finally{writes--}};
 /* Left over from last time: closed too fast, or no internet. */
 const resend=async()=>{if(writes)return;for(const path of Object.keys(held)){const h=held[path];if(!h)continue;try{await write(h.doc?'set':'del',path,structuredClone(h.doc))}catch(e){return}}};
-window.VITO={hold,get me(){return L.who},data:async()=>{const d=structuredClone(L.data);d.photos={};for(const p of d.people)if(pics[p])d.photos[p]=pics[p];
+window.VITO={hold,kept:p=>p in held,get me(){return L.who},data:async()=>{const d=structuredClone(L.data);d.photos={};for(const p of d.people)if(pics[p])d.photos[p]=pics[p];
  d.goals=d.goals.map(g=>view('goals').find(x=>x.who==g.who&&held['goals/'+g.who.toLowerCase()])?{...g,...view('goals').find(x=>x.who==g.who)}:g);for(const x of d.interest)if(x.lists){const g=L.docs.goals.find(y=>y.who==x.lists)||d.goals.find(y=>y.who==x.lists);if(g)x.details=['business','personal'].map(k=>`${k[0].toUpperCase()+k.slice(1)} goals, biggest first:\n${g[k].filter(y=>y.t.trim()&&!y.done).map((y,i)=>`${i+1}. ${y.t}`).join('\n')}`).join('\n\n')}return d},
  use:async n=>n=='user'?{isOwner:async()=>L.owner,canEdit:async()=>true}:n=='db'?{doc:p=>({set:v=>write('set',p,v),delete:()=>write('del',p,null)}),collection:c=>({onSnapshot:f=>{subs[c]=f;setTimeout(()=>fire(c),0);return()=>{}}})}:null,
  every:f=>setInterval(f,1000),out:async()=>{if(!confirm(Object.keys(held).length?'Something you changed isn’t saved yet. Sign out anyway and lose it?':'Sign out on this device?'))return;let bye=tok;try{const r=await call('out',{},8000);if(r.ok||r.error=='signin')bye=''}catch(e){}wipe();if(bye)ls.set('bye',bye);location.reload()}};
